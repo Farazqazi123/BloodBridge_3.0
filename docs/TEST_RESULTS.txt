@@ -1,0 +1,25 @@
+BloodBridge 3.0 verification
+============================
+Python 3.12, isolated SQLite test DBs, synthetic accounts only.
+Automated API/unit tests: 18 passed (including all 9 baseline tests).
+New tests include scoped stock and expiry, appointment and donation workflow,
+duplicate confirmation prevention, private messaging, request cancellation and
+background expiry helper, reports, location privacy, password revocation,
+authenticated WebSocket update, optional maps fallback and rate limiter,
+mock Google Routes payload/response, account deactivation and scraper
+configuration fallback.
+JavaScript syntax: node --check static/app.js and static/features.js passed.
+Frontend DOM smoke test (jsdom + real local API server, external map not loaded):
+admin login/onboarding, analytics, hospital map fallback iframe DOM,
+hospital inventory entry, requester submission, donor profile and pledge,
+donation and security view rendering: PASS.
+Full browser automation: attempted; local Chromium binary was absent and
+browser download failed. Native dialog behavior, visual layout, real geolocation
+and actual tiles/Google Maps were not verified.
+WHO live scraping: 0 live pages; the environment's proxy transport was unavailable.
+Reference-only fallback returned all three sources. Parser/mock HTTP tests passed.
+Google Maps/Routes: no actual key, live calls not tested; route adapter tested
+against HTTPX mocked API. No actual SMTP delivery or PostgreSQL server tested.
+Windows scripts supplied, not executed on Windows here.
+..................                                                       [100%]
+18 passed, 2 warnings in 20.98s

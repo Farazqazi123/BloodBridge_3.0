@@ -6,9 +6,12 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / '.env')
 DATABASE = Path(os.getenv('BLOODBRIDGE_DB', str(ROOT / 'data' / 'bloodbridge_v3.db')))
-DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
 # Vercel sets VERCEL=1 at runtime. Explicit mode also supports local cloud testing.
 SERVERLESS = os.getenv('VERCEL') == '1' or os.getenv('BLOODBRIDGE_SERVERLESS', '').lower() == 'true'
+# Vercel Marketplace may attach a database with the configured HELLO_ prefix.
+DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
+if SERVERLESS and not DATABASE_URL:
+    DATABASE_URL = os.getenv('HELLO_DATABASE_URL', '').strip()
 
 BLOOD_GROUPS = ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-')
 BASE_URL = os.getenv('BASE_URL', 'http://127.0.0.1:8000').rstrip('/')

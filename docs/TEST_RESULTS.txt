@@ -23,3 +23,13 @@ against HTTPX mocked API. No actual SMTP delivery or PostgreSQL server tested.
 Windows scripts supplied, not executed on Windows here.
 ..................                                                       [100%]
 18 passed, 2 warnings in 20.98s
+
+Vercel branch checks (2026-12-22):
+- 4 deployment regression tests passed using unittest and FastAPI TestClient:
+  local SQLite workflow + notification pulse + authenticated WebSocket,
+  fail-closed database configuration, SMTP guard, request-driven expiry.
+- JavaScript syntax checks and Python byte compilation passed.
+- Original 18-test pytest suite was not rerun in this environment: dependency
+  installation unavailable. PostgreSQL driver/hosted service and Vercel
+  deployment were not live-tested. Google Maps and WHO network requests remain
+  dependent on external services.

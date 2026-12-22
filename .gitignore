@@ -6,3 +6,9 @@ __pycache__/
 .pytest_cache/
 *.pyc
 backups/
+.vercel/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3

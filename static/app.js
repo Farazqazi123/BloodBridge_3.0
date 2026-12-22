@@ -17,7 +17,7 @@ async function api(path, method='GET', body) {
   const data = await response.json();
   if (!response.ok) {
     if (response.status===401 && user) {sessionStorage.removeItem('bloodbridge-v3-token'); location.reload();}
-    throw new Error(Array.isArray(data.detail)?data.detail.map(x=>x.msg).join('; '):data.detail||'Request failed.');
+    throw new Error(Array.isArray(data.detail)?data.detail.map(x=>{const field=x.loc?.slice(1).join('.');return field?field+': '+x.msg:x.msg;}).join('; '):data.detail||'Request failed.');
   }
   return data;
 }
@@ -54,7 +54,11 @@ function setupLogin() {
   function emailAction(path,button){const email=$('#login-form').elements.email.value.trim()||prompt('Enter your account email:');if(email)action(button,()=>api(path,'POST',{email}),false);}
   $('#forgot-password').onclick=e=>emailAction('/password/forgot',e.currentTarget);
   $('#resend-verification').onclick=e=>emailAction('/email/resend',e.currentTarget);
-  api('/health').then(h=>{$('#auth-status').textContent=h.email_enabled?'Email delivery is configured.':'Local mode: email verification and password reset are not configured.';}).catch(()=>{});
+  api('/health').then(h=>{
+    const status=$('#auth-status');
+    if(status)status.textContent=h.email_enabled?'Email delivery is configured.':'Email verification and password reset are not configured.';
+    const banner=$('#cloud-demo-notice');if(banner)banner.hidden=!h.serverless;
+  }).catch(()=>{});
   const hash=new URLSearchParams(location.hash.slice(1));
   if(hash.has('verify')){const code=hash.get('verify');history.replaceState(null,'','/#auth');document.getElementById('auth').scrollIntoView();action(null,()=>api('/email/verify','POST',{token:code}),false);}
   if(hash.has('reset')){const code=hash.get('reset');history.replaceState(null,'','/#auth');selectMode('reset');document.getElementById('auth').scrollIntoView();$('#reset-form').onsubmit=e=>{e.preventDefault();action(e.submitter,async()=>{const r=await api('/password/reset','POST',{token:code,password:e.target.elements.password.value});selectMode('login');return r;},false);};}

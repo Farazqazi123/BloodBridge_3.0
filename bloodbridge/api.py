@@ -16,16 +16,17 @@ from .models import Login,Register,Profile,RequestCreate,Verification,DonorRespo
 from .mail import queue_email, delivery_worker
 from . import services as svc
 from .scraper import fetch_resources
-from .realtime import expiry_worker, notifications_socket
+from .realtime import expiry_worker, notifications_socket, notification_counts, run_due_maintenance
 from .limits import limiter
 
 @asynccontextmanager
 async def lifespan(app):
-    if config.REQUIRE_EMAIL and not config.EMAIL_ENABLED:
-        raise RuntimeError('Email verification requires SMTP configuration.')
-    init_db()
-    workers = [asyncio.create_task(expiry_worker())]
-    if config.EMAIL_ENABLED: workers.append(asyncio.create_task(delivery_worker()))
+    config.validate_runtime()
+    await asyncio.to_thread(init_db)
+    workers = []
+    if not config.SERVERLESS:
+        workers.append(asyncio.create_task(expiry_worker()))
+        if config.EMAIL_ENABLED: workers.append(asyncio.create_task(delivery_worker()))
     try:
         yield
     finally:
@@ -44,6 +45,13 @@ async def security_headers(request, call_next):
         ip=request.client.host if request.client else 'unknown'
         if not limiter.allow((path,ip),*limits[path]):
             return JSONResponse(status_code=429,content={'detail':'Too many attempts. Try again shortly.'})
+    if config.SERVERLESS and path.startswith('/api/'):
+        try:
+            await asyncio.to_thread(run_due_maintenance)
+        except Exception:
+            # No credentials, SQL parameters or raw connection errors in the response.
+            return JSONResponse(status_code=503, content={'detail':'Database temporarily unavailable. Retry shortly.'},
+                                headers={'Cache-Control':'no-store'})
     response = await call_next(request)
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
@@ -58,6 +66,14 @@ app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 async def database_error(request,exc):
     return JSONResponse(status_code=503,content={'detail':'Database temporarily unavailable. Retry shortly.'})
 
+# PostgreSQL is optional on Windows, installed in the Vercel deployment.
+try:
+    from psycopg import OperationalError as PostgresUnavailable
+except ImportError:
+    pass
+else:
+    app.add_exception_handler(PostgresUnavailable, database_error)
+
 @app.get('/',include_in_schema=False)
 def home(): return FileResponse(ROOT/'static'/'index.html')
 
@@ -65,7 +81,7 @@ def home(): return FileResponse(ROOT/'static'/'index.html')
 def favicon(): return FileResponse(ROOT/'static'/'favicon.svg',media_type='image/svg+xml')
 
 @app.get('/api/health')
-def health(): return {'status':'ok','version':'3.0','email_enabled':config.EMAIL_ENABLED,'email_required':config.REQUIRE_EMAIL,'database':'postgresql' if config.DATABASE_URL else 'sqlite'}
+def health(): return {'status':'ok','version':'3.0','email_enabled':config.EMAIL_ENABLED,'email_required':config.REQUIRE_EMAIL,'database':'postgresql' if config.DATABASE_URL else 'sqlite','serverless':config.SERVERLESS,'notification_transport':'poll' if config.SERVERLESS else 'websocket'}
 
 
 def public_user(row, private=False):
@@ -229,6 +245,11 @@ def donor_activity(user=Depends(current_user)):
 @app.get('/api/notifications')
 def notifications(user=Depends(current_user)):
     with db() as conn: return [dict(r) for r in conn.execute('SELECT id,message,created_at,is_read FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 100',(user['id'],))]
+
+@app.get('/api/notifications/pulse')
+def notification_pulse(user=Depends(current_user)):
+    with db() as conn:
+        return notification_counts(conn, user['id'])
 
 @app.post('/api/notifications/read')
 def read_notifications(user=Depends(current_user)):

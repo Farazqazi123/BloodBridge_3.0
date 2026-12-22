@@ -7,6 +7,9 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / '.env')
 DATABASE = Path(os.getenv('BLOODBRIDGE_DB', str(ROOT / 'data' / 'bloodbridge_v3.db')))
 DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
+# Vercel sets VERCEL=1 at runtime. Explicit mode also supports local cloud testing.
+SERVERLESS = os.getenv('VERCEL') == '1' or os.getenv('BLOODBRIDGE_SERVERLESS', '').lower() == 'true'
+
 BLOOD_GROUPS = ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-')
 BASE_URL = os.getenv('BASE_URL', 'http://127.0.0.1:8000').rstrip('/')
 SMTP_HOST = os.getenv('SMTP_HOST', '')
@@ -22,3 +25,12 @@ MATCH_RADIUS_KM = 30
 GOOGLE_MAPS_BROWSER_KEY = os.getenv('GOOGLE_MAPS_BROWSER_KEY', '').strip()
 GOOGLE_MAP_ID = os.getenv('GOOGLE_MAP_ID', 'DEMO_MAP_ID').strip()
 GOOGLE_ROUTES_SERVER_KEY = os.getenv('GOOGLE_ROUTES_SERVER_KEY', '').strip()
+
+def validate_runtime():
+    if SERVERLESS:
+        if not DATABASE_URL.startswith(('postgresql://', 'postgres://')):
+            raise RuntimeError('Serverless mode requires a hosted PostgreSQL DATABASE_URL.')
+        if EMAIL_ENABLED or REQUIRE_EMAIL:
+            raise RuntimeError('SMTP worker is not supported in serverless mode. Disable email settings for the classroom demo.')
+    elif REQUIRE_EMAIL and not EMAIL_ENABLED:
+        raise RuntimeError('Email verification requires SMTP configuration.')

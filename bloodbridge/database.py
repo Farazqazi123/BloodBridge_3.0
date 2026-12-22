@@ -3,6 +3,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from .config import DATABASE, DATABASE_URL
+from . import config
 
 
 
@@ -17,6 +18,8 @@ def db():
         with postgres_db(DATABASE_URL) as connection:
             yield connection
         return
+    if config.SERVERLESS:
+        raise RuntimeError('SQLite is not permitted in serverless mode. Configure DATABASE_URL.')
     DATABASE.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DATABASE, timeout=10)
     connection.row_factory = sqlite3.Row

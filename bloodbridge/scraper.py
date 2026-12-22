@@ -4,7 +4,6 @@ import time
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 import httpx
-from bs4 import BeautifulSoup
 
 SOURCES = (
     ('Blood safety and availability', 'https://www.who.int/news-room/fact-sheets/detail/blood-safety-and-availability'),
@@ -19,6 +18,7 @@ _lock = asyncio.Lock()
 
 
 def extract_metadata(html):
+    from bs4 import BeautifulSoup
     soup = BeautifulSoup(html, 'html.parser')
     title = soup.find('h1') or soup.find('title')
     if not title or not title.get_text(' ',strip=True):
@@ -47,7 +47,7 @@ async def fetch_source(client, source, robots, semaphore):
         async with semaphore:
             html=await asyncio.wait_for(bounded_get(client,url),timeout=8)
         return {**fallback,**extract_metadata(html),'status':'live','note':'Public page headings fetched.'}
-    except (httpx.HTTPError, asyncio.TimeoutError, ValueError):
+    except (httpx.HTTPError, asyncio.TimeoutError, ValueError, ImportError):
         return {**fallback,'note':'Live page unavailable; official reference link retained.'}
 
 

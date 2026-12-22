@@ -2,30 +2,62 @@
 // Version 3 view helpers. API transport, escaping and action handling live in app.js.
 let liveSocket=null, reconnectTimer=null, mapCleanup=null, preferredHospital=null;
 let lastNotice=null, googlePromise=null;
+let notifyGeneration=0, notificationStarting=false, pollTimer=null, polling=false;
 
 function empty(text){return '<div class="empty">'+escapeHtml(text)+'</div>';}
 function statusPill(value){return '<span class="pill '+escapeHtml(value)+'">'+escapeHtml(value)+'</span>';}
 function dataTable(head,rows){return '<div class="table-wrap"><table><thead><tr>'+head.map(h=>'<th>'+escapeHtml(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';}
 function buttonFor(name,id,label,extra=''){return '<button data-action="'+name+'" data-id="'+Number(id)+'" '+extra+'>'+escapeHtml(label)+'</button>';}
 
-function startNotifications(){
-  if(liveSocket||!token)return;
+function displayNotificationCounts(data){
+  const badge=$('#notification-count');
+  if(badge){badge.textContent=data.unread;badge.hidden=!data.unread;}
+  if(lastNotice!==null&&data.latest>lastNotice){
+    if(tab==='notifications')render();
+    else {
+      const host=$('#live-toast');if(host){host.hidden=false;host.textContent='New notification — open Notifications to view.';}
+    }
+  }
+  lastNotice=data.latest;
+}
+
+function pollNotifications(generation){
+  if(generation!==notifyGeneration||!token)return;
+  polling=true;
+  const dot=$('#live-status');
+  async function tick(){
+    if(generation!==notifyGeneration||!token)return;
+    try{
+      const data=await api('/notifications/pulse');
+      if(generation!==notifyGeneration||!token)return;
+      displayNotificationCounts(data);
+      if(dot)dot.textContent='Notifications update automatically (~15 seconds)';
+    }catch{
+      if(dot)dot.textContent='Live updates unavailable · retrying';
+    }
+    if(generation===notifyGeneration&&token)pollTimer=setTimeout(tick,15000);
+  }
+  tick();
+}
+
+async function startNotifications(){
+  if(liveSocket||polling||notificationStarting||!token)return;
+  notificationStarting=true;
+  const generation=notifyGeneration;
+  let health;
+  try{health=await api('/health');}catch{}
+  if(generation!==notifyGeneration||!token)return;
+  notificationStarting=false;
+  // Hosted functions are request-driven. Polling keeps updates automatic
+  // without maintaining a billable long-lived function invocation.
+  if(health?.notification_transport==='poll'){pollNotifications(generation);return;}
   const dot=$('#live-status');
   const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws/notifications');
   liveSocket=socket;
   socket.onopen=()=>{socket.send(JSON.stringify({token}));if(dot)dot.textContent='Live updates connected';};
   socket.onmessage=event=>{
     let data;try{data=JSON.parse(event.data);}catch{return;}
-    if(data.type!=='notifications')return;
-    const badge=$('#notification-count');
-    if(badge){badge.textContent=data.unread;badge.hidden=!data.unread;}
-    if(lastNotice!==null&&data.latest>lastNotice){
-      if(tab==='notifications')render();
-      else {
-        const host=$('#live-toast');if(host){host.hidden=false;host.textContent='New notification — open Notifications to view.';}
-      }
-    }
-    lastNotice=data.latest;
+    if(data.type==='notifications')displayNotificationCounts(data);
   };
   socket.onclose=event=>{
     if(liveSocket!==socket)return;
@@ -35,7 +67,9 @@ function startNotifications(){
   socket.onerror=()=>{if(dot)dot.textContent='Live updates reconnecting…';};
 }
 function stopNotifications(){
-  clearTimeout(reconnectTimer);const socket=liveSocket;liveSocket=null;if(socket)socket.close();
+  notifyGeneration++;notificationStarting=false;polling=false;
+  clearTimeout(reconnectTimer);clearTimeout(pollTimer);pollTimer=null;
+  const socket=liveSocket;liveSocket=null;if(socket)socket.close();
 }
 function closeMapView(){if(mapCleanup){mapCleanup();mapCleanup=null;}}
 function openTab(name){tab=name;$('#message').className='';$('#message').textContent='';if($('#live-toast'))$('#live-toast').hidden=true;render();}

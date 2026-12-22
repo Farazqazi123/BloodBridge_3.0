@@ -119,3 +119,11 @@ No medical data is needed to test the system. Results and limitations are in doc
 - Account deactivation is not permanent record deletion. A formal data retention/deletion policy and responsible operator are necessary.
 
 If your network requires a SOCKS proxy, install its optional HTTPX transport using `python -m pip install "httpx[socks]"` in the project environment. The scraper gracefully returns reference links when that transport is unavailable.
+
+## Vercel deployment branch
+
+See [docs/VERCEL_DEPLOYMENT.md](docs/VERCEL_DEPLOYMENT.md) for the Vercel setup,
+hosted PostgreSQL, secure admin creation, testing instructions, and tradeoffs.
+The Windows setup remains supported. The cloud mode uses request-driven expiry
+and authenticated notification polling; it cannot use an ephemeral SQLite
+database or the original continuous SMTP worker.
